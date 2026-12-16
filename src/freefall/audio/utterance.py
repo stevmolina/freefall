@@ -85,6 +85,9 @@ _STOP_WORDS = {
     "para",
     "pare",
     "detente",
+    "detenete",
+    "frena",
+    "cancelar",
     "alto",
     "cancela",
     "basta",
@@ -132,10 +135,15 @@ _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
 _TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")
 
 
-def is_stop(text: str) -> bool:
+# Standalone Spanish imperatives sometimes decoded as names or English.
+# Match only complete utterances from this recognizer, never a substring.
+_PARAKEET_STOPS = {"the tenete", "frenna"}
+
+
+def is_stop(text: str, *, stt: str = "") -> bool:
     s = _norm(clean_transcript(text))
     s = _TRAIL.sub("", _LEAD.sub("", s)).strip()
-    if s in _STOP_WORDS:
+    if s in _STOP_WORDS or (stt == "parakeet:v3" and s in _PARAKEET_STOPS):
         return True
     # "stop, stop" / "arrête arrête"
     parts = s.split()

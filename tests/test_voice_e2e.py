@@ -91,6 +91,10 @@ def test_noise_tags_are_not_a_request():
         "arrête-toi",
         "annule",
         "para",
+        "Detenete.",
+        "¡Frená!",
+        "Cancelar",
+        "Freefall, frená por favor",
         "Stopp!",
         "pare",
         "وقف.",
@@ -109,6 +113,13 @@ def test_stop_words(text):
     assert is_stop(text)
 
 
+@pytest.mark.parametrize("text", ["The tenete.", "Frenna."])
+def test_parakeet_spanish_stop(text):
+    assert is_stop(text, stt="parakeet:v3")
+    assert not is_stop(text, stt="whisper-local")
+    assert not is_stop("Buscar " + text, stt="parakeet:v3")
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -117,6 +128,9 @@ def test_stop_words(text):
         "type stop",
         "cancel my subscription",
         "para el correo",
+        "cancelar la reunión",
+        "frená la música",
+        "escribí detenete",
         "arrête la musique",
         "توقف عن التشغيل الآن واغلق النافذة",
         "[BLANK_AUDIO]",
