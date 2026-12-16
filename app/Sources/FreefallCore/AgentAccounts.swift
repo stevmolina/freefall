@@ -42,15 +42,37 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     }
 
     /// An explicit path for this CLI (absolute; nothing else is tried).
-    public var explicitVariable: String? { self == .codex ? "FREEFALL_CODEX_BIN" : nil }
+    public var explicitVariable: String? {
+        switch self {
+        case .codex: return "FREEFALL_CODEX_BIN"
+        case .claude: return "FREEFALL_CLAUDE_BIN"
+        case .antigravity: return nil
+        }
+    }
+
+    /// What can be used as a model with no key: a ChatGPT sign-in, and a
+    /// Claude Team or Enterprise one.
+    public func route(_ account: AgentAccount?) -> AgentRoute {
+        self == .claude && account == .planReady ? .provider(ClaudePlan.providerName) : route
+    }
+
+    public func cardLine(_ account: AgentAccount?) -> String {
+        self == .claude && account == .planReady
+            ? "Your Claude Team or Enterprise plan through the Claude Code CLI. No API key." : cardLine
+    }
+
+    public func buttonTitle(_ account: AgentAccount?) -> String {
+        self == .claude && account == .planReady ? "Use Claude" : buttonTitle
+    }
 
     /// What the card's button does.
     public var route: AgentRoute {
         switch self {
         case .codex: return .provider(ChatGPTPlan.providerName)
         // Anthropic's terms do not let other apps route requests through a
-        // Claude Free, Pro, Max or Ultra plan, so a signed-in Claude Code
-        // leads to the Anthropic API key instead (docs/onboarding.md).
+        // Claude Free, Pro, Max or Ultra plan, so by default a signed-in
+        // Claude Code leads to the Anthropic API key (docs/onboarding.md).
+        // A Team or Enterprise sign-in can be used: see `route(_:)`.
         case .claude: return .manual("Anthropic")
         // No Antigravity route yet; Gemini with a key is the nearest one.
         case .antigravity: return .manual("Gemini")
@@ -61,7 +83,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     public var cardLine: String {
         switch self {
         case .codex: return "Your ChatGPT plan through the Codex CLI. No API key."
-        case .claude: return "Anthropic lets only its own apps use a Claude plan. Add an Anthropic API key instead."
+        case .claude: return "Anthropic does not let other apps use this Claude plan. Add an Anthropic API key instead."
         case .antigravity: return "Freefall cannot use Antigravity yet. A Gemini API key works today."
         }
     }
@@ -86,14 +108,13 @@ public enum AgentCLI: String, CaseIterable, Sendable {
             default: return .unknown
             }
         case .claude:
-            guard exitCode == 0 else { return .signedOut }
-            // `claude auth status` prints JSON with a boolean loggedIn. Only that is read.
-            guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"),
-                  let data = String(output[start...end]).data(using: .utf8),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let loggedIn = obj["loggedIn"] as? Bool
-            else { return .unknown }
-            return loggedIn ? .signedIn : .signedOut
+            switch ClaudePlan.classify(exitCode: exitCode, output: output) {
+            case .plan: return .planReady
+            case .otherPlan: return .signedIn
+            case .apiKey: return .apiKeyOnly
+            case .signedOut: return .signedOut
+            default: return .unknown
+            }
         case .antigravity:
             return exitCode == 0 ? .signedIn : .signedOut
         }
@@ -109,10 +130,11 @@ public enum AgentRoute: Equatable, Sendable {
 }
 
 public enum AgentAccount: Equatable, Sendable {
-    case checking, missing, signedIn, apiKeyOnly, signedOut, unknown, timedOut
+    /// `planReady`: signed in with a Claude plan Freefall may use (Team or Enterprise).
+    case checking, missing, signedIn, planReady, apiKeyOnly, signedOut, unknown, timedOut
 
     /// Shown under "Signed in on this Mac".
-    public var signedIn: Bool { self == .signedIn }
+    public var signedIn: Bool { self == .signedIn || self == .planReady }
 }
 
 /// Runs a short status command and keeps at most `limit` bytes of its output.

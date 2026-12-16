@@ -75,6 +75,7 @@ def _key_vendor(spec: str) -> str | None:
         "whisper-local",
         "chatgpt",
         "codex",
+        "claude-plan",
         "parakeet",
         "canary",
         "whisper",
@@ -588,6 +589,44 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     return line, fix
 
 
+def claude_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | None]:
+    """(status line, fix or None) for "Use my Claude subscription". Runs only
+    `claude auth status` and reports its category: never the CLI's own output
+    (it holds an email address), and no credential file is opened."""
+    from .providers import chatgpt, claude_plan
+
+    claude = (find or claude_plan.find_claude)(cfg)
+    selected = split_spec(cfg.provider)[0] == "claude-plan"
+    if not claude:
+        if chatgpt.ownership_issue():
+            line = "Claude Code CLI lookup skipped (file ownership checks unavailable on this platform)"
+            fix = "Freefall cannot verify Claude Code CLI file ownership. Choose another provider."
+            return line, fix if selected else None
+        return (
+            "Claude Code CLI not found (optional: lets Freefall use a Claude Team or Enterprise plan, "
+            "provider claude-plan:)",
+            claude_plan.INSTALL_HINT if selected else None,
+        )
+    state = (status or claude_plan.login_status)(claude)
+    words = {
+        "plan": "signed in with a Team or Enterprise plan",
+        "other-plan": "signed in with a plan other apps may not use",
+        "api-key": "not using a Claude plan (an API key or another provider)",
+        "signed-out": "not signed in",
+        "unknown": "sign-in state unknown",
+    }[state]
+    line = f"Claude Code CLI at {claude}, {words}"
+    if selected:
+        line += "; selected"
+    elif state == "plan":
+        line += "; use it with --provider claude-plan:"
+    fix = None
+    if selected and state != "plan":
+        hint = claude_plan.PLAN_HINT if state == "other-plan" else claude_plan.SIGN_IN_HINT
+        fix = f"The Claude subscription is selected but the Claude Code CLI is {words}. {hint}"
+    return line, fix
+
+
 def agent_accounts_check(detect=None) -> list[str]:
     """`codex login status`, `claude auth status` and `agy login --status`, at
     once, each with a deadline; categories only, no credential file opened."""
@@ -669,6 +708,8 @@ def cmd_doctor(args) -> int:
     print(f"Voice (speech-to-text): {voice_line}")
     plan_line, plan_fix = chatgpt_plan_check(cfg)
     print(f"ChatGPT plan: {plan_line}")
+    claude_line, claude_fix = claude_plan_check(cfg)
+    print(f"Claude subscription: {claude_line}")
     print("Agent CLIs signed in on this Mac (their own status command only):")
     for line in agent_accounts_check():
         print(f"  {line}")
@@ -676,6 +717,8 @@ def cmd_doctor(args) -> int:
     up = _local_up(local)
     if "signed in with ChatGPT" in plan_line:
         up.add("chatgpt")  # the user's ChatGPT plan is a usable model with no key
+    if "with a Team or Enterprise plan" in claude_line:
+        up.add("claude-plan")
     fixes = doctor_fixes(perms, keys, up, cfg, _host_app(), selection)
     if failed_pings:
         fixes.append(f"Check the ping results above for {', '.join(failed_pings)}. Verify the model name and access.")
@@ -685,6 +728,8 @@ def cmd_doctor(args) -> int:
         fixes.append(voice_fix)
     if plan_fix:
         fixes.append(plan_fix)
+    if claude_fix:
+        fixes.append(claude_fix)
     for note in doctor_notes(cfg):
         print(f"\nNote: {note}")
     if not fixes:

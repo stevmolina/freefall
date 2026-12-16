@@ -104,9 +104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         registerShortcuts()
-        // Look for a signed-in Codex CLI up front, so a user on the Demo model
-        // or without a key is offered the ChatGPT plan without opening Settings.
-        if state.modelOffer != nil { state.checkChatGPTPlan() }
+        // Look for a signed-in Codex or Claude Code CLI up front, so a user on the Demo model
+        // or without a key is offered that plan without opening Settings.
+        if state.modelOffer != nil {
+            state.checkChatGPTPlan()
+            state.checkClaudePlan()
+        }
         if !state.onboarded { show("onboarding") } else { state.connect() }
     }
 

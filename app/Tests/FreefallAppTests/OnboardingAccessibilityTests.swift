@@ -45,6 +45,7 @@ func onboardingState() -> AppState {
     let s = AppState(store: store)
     s.keyIsSaved = { _ in false }
     s.chatgptSignIn = .chatgpt  // no `codex` process in tests
+    s.claudeSignIn = .missing
     s.agentAccounts = [.codex: .signedIn, .claude: .missing, .antigravity: .missing]  // no CLI runs in tests
     s.speechModel = ""
     s.provider = "OpenAI"
@@ -138,9 +139,13 @@ let expectedLabels: [OnboardingStep: [String]] = [
     #expect(!labels.contains("Use ChatGPT"))
     #expect(labels.contains("No signed-in agent found on this Mac. Set one up below."))
     #expect(labels.contains("OpenAI API key") && labels.contains("Check and save key"))
-    // A Claude sign-in leads to an Anthropic key, never to the Claude plan.
+    // A Claude sign-in on another plan leads to an Anthropic key, never to that plan.
     state.agentAccounts = [.codex: .missing, .claude: .signedIn, .antigravity: .missing]
     labels = await spoken(.agent, state).map(\.label)
     #expect(labels.contains("Add Anthropic key"))
     #expect(!labels.contains { $0.hasPrefix("Use Claude") })
+    // A Team or Enterprise sign-in can be used as it is.
+    state.agentAccounts = [.codex: .missing, .claude: .planReady, .antigravity: .missing]
+    labels = await spoken(.agent, state).map(\.label)
+    #expect(labels.contains("Use Claude") && !labels.contains("Add Anthropic key"))
 }

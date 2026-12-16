@@ -57,6 +57,13 @@ enum OnboardingRender {
             s.provider = ChatGPTPlan.providerName
             s.model = "default"
         },
+        Shot(name: "1-agent-claude", step: .agent) { s in
+            s.agentAccounts = accounts([.codex]).merging([.claude: .planReady]) { $1 }
+            s.chatgptSignIn = .chatgpt
+            s.claudeSignIn = .plan
+            s.provider = ClaudePlan.providerName
+            s.model = "haiku"
+        },
         Shot(name: "1-agent-manual", step: .agent, keyCheck: .done(.refused)) { s in
             s.agentAccounts = accounts([])
             s.provider = "Anthropic"
@@ -88,6 +95,7 @@ enum OnboardingRender {
         s.keyIsSaved = { _ in false }  // a first launch: no key saved, no Keychain read
         s.provider = "OpenAI"
         s.model = "gpt-6-luna"
+        s.claudeSignIn = .missing
         s.chatgptSignIn = .missing
         s.agentAccounts = accounts([])
         s.speechModel = ""

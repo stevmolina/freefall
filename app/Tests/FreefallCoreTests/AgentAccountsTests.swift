@@ -50,7 +50,7 @@ import Testing
 
     @Test func everyStatusCommandAndItsAnswer() throws {
         try fake("codex", #"echo "Logged in using an API key - sk-***"; exit 0"#)
-        try fake("claude", #"[ "$1 $2" = "auth status" ] || exit 9; echo '{"loggedIn": true, "subscriptionType": "max"}'"#)
+        try fake("claude", #"[ "$1 $2" = "auth status" ] || exit 9; echo '{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max"}'"#)
         try fake("agy", #"[ "$1 $2" = "login --status" ] && exit 0; exit 1"#)
         let found = detect()
         #expect(found[.codex] == .apiKeyOnly)
@@ -118,7 +118,7 @@ import Testing
 
     @Test func theChildGetsNoKeysAndATrustedPath() throws {
         // Signed in only when no API key reached it and PATH has no relative folder.
-        try fake("claude", #"[ -z "$ANTHROPIC_API_KEY$OPENAI_API_KEY" ] || exit 3; case ":$PATH:" in *:.:*) exit 4;; esac; echo '{"loggedIn":true}'"#)
+        try fake("claude", #"[ -z "$ANTHROPIC_API_KEY$OPENAI_API_KEY" ] || exit 3; case ":$PATH:" in *:.:*) exit 4;; esac; echo '{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max"}'"#)
         let found = detect(env: ["ANTHROPIC_API_KEY": "sk-test", "OPENAI_API_KEY": "sk-test", "PATH": ".:/usr/bin"])
         #expect(found[.claude] == .signedIn)
     }
@@ -142,14 +142,21 @@ import Testing
     @Test func classifyKeepsOnlyACategory() {
         #expect(AgentCLI.codex.classify(exitCode: 0, output: "Logged in using ChatGPT") == .signedIn)
         #expect(AgentCLI.codex.classify(exitCode: 1, output: "Not logged in") == .signedOut)
-        #expect(AgentCLI.claude.classify(exitCode: 0, output: "warning\n{\"loggedIn\": true}\n") == .signedIn)
+        #expect(AgentCLI.claude.classify(exitCode: 0, output: "warning\n{\"loggedIn\": true}\n") == .unknown)
         #expect(AgentCLI.claude.classify(exitCode: 0, output: "not json") == .unknown)
         #expect(AgentCLI.claude.classify(exitCode: 1, output: "{\"loggedIn\": true}") == .signedOut)
         #expect(AgentCLI.antigravity.classify(exitCode: 2, output: "") == .signedOut)
     }
 
-    @Test func claudeLeadsToAnAPIKeyNotItsPlan() {
-        // Anthropic does not let other apps route requests through a Claude plan.
+    @Test func onlyATeamOrEnterpriseClaudePlanIsUsed() {
+        // Anthropic does not let other apps route requests through other Claude plans.
+        #expect(AgentCLI.claude.route(.planReady) == .provider(ClaudePlan.providerName))
+        for other in [AgentAccount.signedIn, .apiKeyOnly, .signedOut, .unknown, .missing, .timedOut] {
+            #expect(AgentCLI.claude.route(other) == .manual("Anthropic"))
+            #expect(AgentCLI.claude.buttonTitle(other) == "Add Anthropic key")
+        }
+        #expect(AgentCLI.codex.route(.signedIn) == .provider(ChatGPTPlan.providerName))
+        #expect(AgentAccounts.signedIn([.claude: .planReady]) == [.claude])
         #expect(AgentCLI.claude.route == .manual("Anthropic"))
         #expect(AgentCLI.codex.route == .provider(ChatGPTPlan.providerName))
         #expect(AgentCLI.antigravity.route == .manual("Gemini"))

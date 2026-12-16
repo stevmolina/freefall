@@ -129,7 +129,10 @@ struct PopoverView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(P.surfaceSunken))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(P.hold.opacity(0.6), lineWidth: 1))
-        .onAppear { if state.chatgptSignIn == .unchecked { state.checkChatGPTPlan() } }
+        .onAppear {
+            if state.chatgptSignIn == .unchecked { state.checkChatGPTPlan() }
+            if state.claudeSignIn == .unchecked { state.checkClaudePlan() }
+        }
     }
 
     /// What streams, and to whom, while connected.

@@ -184,6 +184,7 @@ struct SettingsView: View {
                 }
             }
             ChatGPTPlanRow(state: state)
+            ClaudePlanRow(state: state)
         }
     }
 

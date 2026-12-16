@@ -54,6 +54,12 @@ enum Shots {
             w.contentViewController = NSHostingController(rootView: OnboardingView(state: state, flow: .walked(to: step)))
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
+        case "settings-models":  // a Claude Team plan signed in and selected
+            state.provider = ClaudePlan.providerName
+            state.model = BrainLaunch.provider(named: state.provider).defaultModel
+            state.claudeSignIn = .plan
+            w = AppWindows.make("settings", state: state)
+            w.contentViewController = NSHostingController(rootView: SettingsView(state: state, pane: .models))
         default:
             w = AppWindows.make(name, state: state)
         }
@@ -80,6 +86,7 @@ enum Shots {
     static func sample() -> AppState {
         let s = AppState.shared
         s.keyIsSaved = { _ in true }  // the sample has a working model: no Keychain read, no offer
+        s.claudeSignIn = .missing
         s.chatgptSignIn = .missing  // and the Codex CLI is never run for a shot
         s.status = .connected
         s.label = .waiting

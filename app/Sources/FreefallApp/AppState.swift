@@ -331,6 +331,8 @@ final class AppState: ObservableObject {
     @Published var brainNote: String?
     /// "Use my ChatGPT plan": is the user's Codex CLI there and signed in (category only).
     @Published var chatgptSignIn: ChatGPTPlan.SignIn = .unchecked
+    /// "Use my Claude subscription": the same for the Claude Code CLI.
+    @Published var claudeSignIn: ClaudePlan.SignIn = .unchecked
     /// Onboarding's "Signed in on this Mac": each agent CLI's own status check (category only).
     @Published var agentAccounts: [AgentCLI: AgentAccount] = [:]
     /// The onboarding page a first run left off on (`OnboardingStep.key`), so a
@@ -687,9 +689,9 @@ final class AppState: ObservableObject {
     /// running brain and session switch to the new model at once, so frames
     /// never keep going to the old company while the menu bar names the new
     /// one; on a first run nothing is connected yet and nothing else happens.
-    /// ChatGPT plan restarts through `setUseChatGPTPlan`.
+    /// The ChatGPT and Claude plans restart through `setPlan`.
     func chooseModel(_ name: String) {
-        if name == ChatGPTPlan.providerName { setUseChatGPTPlan(true); return }
+        if name == ChatGPTPlan.providerName || name == ClaudePlan.providerName { setPlan(name, true); return }
         guard provider != name else { return }
         if name == "Demo" {
             useDemoModel()

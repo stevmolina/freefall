@@ -18,6 +18,7 @@ import Testing
     let state = AppState(store: store)
     state.keyIsSaved = { _ in true }
     state.chatgptSignIn = .missing
+    state.claudeSignIn = .missing
     state.status = .connected
     state.tasks = []
     let limit: CGFloat = 937  // CommandBox.maxHeight on a 1920x1080 display with the Dock

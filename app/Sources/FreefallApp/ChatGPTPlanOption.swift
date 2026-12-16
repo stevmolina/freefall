@@ -8,17 +8,23 @@ import SwiftUI
 extension AppState {
     var useChatGPTPlan: Bool { provider == ChatGPTPlan.providerName }
 
-    func setUseChatGPTPlan(_ on: Bool) {
-        guard on != useChatGPTPlan else { return }
+    func setUseChatGPTPlan(_ on: Bool) { setPlan(ChatGPTPlan.providerName, on) }
+
+    /// Turn a subscription provider on or off. The provider from before is
+    /// remembered once, so switching between the two plans keeps it.
+    func setPlan(_ plan: String, _ on: Bool) {
+        guard on != (provider == plan) else { return }
         if on {
-            defaults.set(provider, forKey: "providerBeforeChatGPT")
-            defaults.set(model, forKey: "modelBeforeChatGPT")
-            provider = ChatGPTPlan.providerName
+            if provider != ChatGPTPlan.providerName, provider != ClaudePlan.providerName {
+                defaults.set(provider, forKey: "providerBeforeChatGPT")
+                defaults.set(model, forKey: "modelBeforeChatGPT")
+            }
+            provider = plan
             model = BrainLaunch.provider(named: provider).defaultModel
         } else {
             // Never back to the Demo model: the user already chose a real one.
             let before = defaults.string(forKey: "providerBeforeChatGPT")
-            provider = ModelChoice.providerAfterChatGPTOff(previous: before)
+            provider = ModelChoice.providerAfterPlanOff(previous: before)
             model = (provider == before ? defaults.string(forKey: "modelBeforeChatGPT") : nil)
                 ?? BrainLaunch.provider(named: provider).defaultModel
         }
@@ -29,7 +35,7 @@ extension AppState {
     /// (the Demo model, or a provider with no key): the ChatGPT plan when the
     /// Codex CLI is signed in, else a provider whose key is saved, else Settings.
     var modelOffer: ModelChoice.Offer? {
-        ModelChoice.offer(provider: provider, chatgpt: chatgptSignIn, keySaved: keyIsSaved)
+        ModelChoice.offer(provider: provider, chatgpt: chatgptSignIn, claude: claudeSignIn, keySaved: keyIsSaved)
     }
 
     /// The offer's button. Returns false when there is nothing to switch to
@@ -38,8 +44,8 @@ extension AppState {
     @discardableResult
     func acceptModelOffer() -> Bool {
         guard let name = modelOffer?.provider else { return false }
-        if name == ChatGPTPlan.providerName {
-            setUseChatGPTPlan(true)
+        if name == ChatGPTPlan.providerName || name == ClaudePlan.providerName {
+            setPlan(name, true)
         } else {
             provider = name
             model = BrainLaunch.provider(named: name).defaultModel
@@ -103,6 +109,7 @@ extension AppState {
                 case .missing?: self.chatgptSignIn = .missing
                 default: self.chatgptSignIn = .unknown
                 }
+                self.claudeSignIn = ClaudePlan.SignIn(found[.claude])
             }
         }
     }
@@ -123,6 +130,63 @@ extension AppState {
         if p.isRunning { p.terminate(); return .unknown }
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         return ChatGPTPlan.classify(exitCode: p.terminationStatus, output: text)
+    }
+}
+
+/// "Use my Claude subscription" for Settings, onboarding and the popover. Off
+/// by default, like the ChatGPT plan.
+extension AppState {
+    var useClaudePlan: Bool { provider == ClaudePlan.providerName }
+
+    /// Runs only `claude auth status` (with a deadline); its output becomes a
+    /// category and is dropped. Claude's credential files are never opened.
+    func checkClaudePlan() {
+        let env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let nvm = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.nvm/versions/node"))?
+                .map { "\(home)/.nvm/versions/node/\($0)/bin" } ?? []
+            let result = ClaudePlan.SignIn(AgentAccounts.check(.claude, env: env, home: home, nvmBins: nvm))
+            DispatchQueue.main.async { self?.claudeSignIn = result }
+        }
+    }
+}
+
+extension ClaudePlan.SignIn {
+    init(_ account: AgentAccount?) {
+        switch account {
+        case .planReady?: self = .plan
+        case .signedIn?: self = .otherPlan
+        case .apiKeyOnly?: self = .apiKey
+        case .signedOut?: self = .signedOut
+        case .missing?: self = .missing
+        default: self = .unknown
+        }
+    }
+}
+
+/// The option row: toggle, one-line explanation, detected state.
+struct ClaudePlanRow: View {
+    @ObservedObject var state: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(get: { state.useClaudePlan }, set: { state.setPlan(ClaudePlan.providerName, $0) })) {
+                Text("Use my Claude subscription")
+            }
+            .disabled(!state.useClaudePlan && !state.claudeSignIn.usable)
+            .accessibilityHint(ClaudePlan.explainer)
+            Text(ClaudePlan.explainer).font(T.callout).foregroundStyle(P.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Image(systemName: state.claudeSignIn.usable ? "checkmark.circle.fill" : "info.circle")
+                    .foregroundStyle(state.claudeSignIn.usable ? P.landed : P.ink3).font(.system(size: 11))
+                Text(state.claudeSignIn.summary).font(T.caption).foregroundStyle(P.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Check again") { state.checkClaudePlan() }.buttonStyle(LinkButton())
+            }
+        }
+        .onAppear { if state.claudeSignIn == .unchecked { state.checkClaudePlan() } }
     }
 }
 

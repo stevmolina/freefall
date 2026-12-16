@@ -121,7 +121,7 @@ extension OnboardingView {
 
     func accountRow(_ cli: AgentCLI) -> some View {
         let selected: Bool = {
-            switch cli.route {
+            switch cli.route(state.agentAccounts[cli]) {
             case .provider(let name): return state.provider == name
             case .manual: return false
             }
@@ -137,8 +137,8 @@ extension OnboardingView {
                     Text(cli.accountName).font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
                     Text("Signed in on this Mac").font(.callout).foregroundStyle(OB.ink2)
                 }
-                Text(cli.cardLine).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
-                if case .provider(let name) = cli.route {
+                Text(cli.cardLine(state.agentAccounts[cli])).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                if case .provider(let name) = cli.route(state.agentAccounts[cli]) {
                     Text(dataLine(name)).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
                 }
             }
@@ -149,16 +149,16 @@ extension OnboardingView {
                     .font(.system(.callout, weight: .semibold)).foregroundStyle(OB.accentText).labelStyle(.titleAndIcon)
                     .obLabel("\(cli.accountName): selected")
             } else {
-                Button(cli.buttonTitle) { use(cli) }
+                Button(cli.buttonTitle(state.agentAccounts[cli])) { use(cli) }
                     .buttonStyle(OBSecondaryButton())
-                    .obControl(cli.buttonTitle, hint: cli.cardLine)
+                    .obControl(cli.buttonTitle(state.agentAccounts[cli]), hint: cli.cardLine(state.agentAccounts[cli]))
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
     }
 
     func use(_ cli: AgentCLI) {
-        switch cli.route {
+        switch cli.route(state.agentAccounts[cli]) {
         case .provider(let name): pick(name)
         case .manual(let name):
             pick(name)
